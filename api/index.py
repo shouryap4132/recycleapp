@@ -16,6 +16,14 @@ def clean_ai_text(value):
     cleaned = re.sub(r'\s+', ' ', cleaned)
     return cleaned.strip(' -:')
 
+def clean_chat_text(value):
+    """Remove hidden reasoning tags before sending a chat answer to the browser."""
+    cleaned = str(value or '')
+    cleaned = re.sub(r'<think>.*?</think>', '', cleaned, flags=re.IGNORECASE | re.DOTALL)
+    cleaned = re.sub(r'<think>.*$', '', cleaned, flags=re.IGNORECASE | re.DOTALL)
+    cleaned = re.sub(r'</think>', '', cleaned, flags=re.IGNORECASE)
+    return cleaned.strip()
+
 @app.route('/')
 def home():
     """Renders the landing page."""
@@ -40,6 +48,51 @@ def activity():
 def location():
     """Renders location-based recycling guidance."""
     return render_template('app.html')
+
+@app.route('/chat', methods=['POST'])
+def chat():
+    """Answers recycling questions through Groq without exposing the API key."""
+    try:
+        data = request.get_json() or {}
+        message = str(data.get('message', '')).strip()
+        if not message:
+            return jsonify({'error': 'A message is required.'}), 400
+
+        api_key = os.environ.get('GROQ_API_KEY')
+        if not api_key:
+            return jsonify({'error': 'GROQ_API_KEY is not configured on the server.'}), 500
+
+        history = data.get('history', [])
+        messages = [
+            {
+                'role': 'system',
+                'content': (
+                    'You are Sortwise, a concise and practical recycling assistant. '
+                    'Answer the user directly, explain uncertainty, and remind them that '
+                    'accepted materials vary by municipality. Give safe disposal guidance '
+                    'for batteries, electronics, chemicals, and other specialist items. '
+                    'Do not claim to know local rules unless the user provides a location. '
+                    'Return only the final user-facing answer. Never include private reasoning, '
+                    'analysis, chain-of-thought, or <think> tags.'
+                ),
+            }
+        ]
+        for item in history[-8:]:
+            if isinstance(item, dict) and item.get('role') in {'user', 'assistant'} and item.get('content'):
+                messages.append({'role': item['role'], 'content': str(item['content'])})
+        messages.append({'role': 'user', 'content': message})
+
+        client = Groq(api_key=api_key)
+        completion = client.chat.completions.create(
+            model='openai/gpt-oss-20b',
+            messages=messages,
+            temperature=0.4,
+            max_tokens=500,
+        )
+        answer = clean_chat_text(completion.choices[0].message.content)
+        return jsonify({'answer': answer or 'I could not generate an answer. Please try again.'})
+    except Exception as error:
+        return jsonify({'error': str(error)}), 500
 
 @app.route('/analyze-waste', methods=['POST'])
 def analyze_waste():

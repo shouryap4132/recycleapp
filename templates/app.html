@@ -22,6 +22,36 @@
       line-height: 1.15;
       padding-inline: 2px;
     }
+    button.min-h-56 > span.relative {
+      position: absolute;
+      bottom: 1.25rem;
+      left: 1.75rem;
+      right: 1.75rem;
+      top: 2.5rem;
+      width: auto;
+      min-height: 0;
+      justify-content: center;
+    }
+    button.min-h-52 > span.relative {
+      position: absolute;
+      bottom: 1rem;
+      left: 2rem;
+      right: 2rem;
+      top: 2.5rem;
+      min-width: 0;
+      width: auto;
+      justify-content: center;
+    }
+    button.min-h-52 > span.relative > strong,
+    button.min-h-52 > span.relative > span:last-child {
+      max-width: 100%;
+      overflow-wrap: anywhere;
+      text-align: center;
+    }
+    button.min-h-52 > span.relative > span:last-child {
+      display: block;
+      line-height: 1.15;
+    }
   </style>
 </head>
 <body class="bg-cream text-ink font-sans">
@@ -48,15 +78,26 @@
       const [messages, setMessages] = useState([{ from: 'bot', text: pageHelp[page] }]);
       const [question, setQuestion] = useState('');
       const [open, setOpen] = useState(false);
-      function ask(text = question) {
+      const [loading, setLoading] = useState(false);
+      async function ask(text = question) {
         const value = text.trim();
-        if (!value) return;
-        const lower = value.toLowerCase();
-        const answer = lower.includes('camera') || lower.includes('photo') || lower.includes('upload') ? pageHelp.analyzer : lower.includes('battery') || lower.includes('electronic') || lower.includes('compost') ? 'Batteries, electronics, and food scraps do not belong in the regular recycling bin. Use compost for food scraps and a specialist drop-off for batteries or electronics.' : lower.includes('plastic') || lower.includes('paper') || lower.includes('metal') || lower.includes('sort') || lower.includes('bin') ? pageHelp.activity : 'I can help with the analyzer, sorting bins, compost, batteries, and recycling basics. What are you looking at?';
-        setMessages(current => [...current, { from: 'user', text: value }, { from: 'bot', text: answer }]);
+        if (!value || loading) return;
+        const history = messages.map(message => ({ role: message.from === 'user' ? 'user' : 'assistant', content: message.text }));
+        setMessages(current => [...current, { from: 'user', text: value }]);
         setQuestion('');
+        setLoading(true);
+        try {
+          const response = await fetch('/chat', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ message: value, page, history }) });
+          const data = await response.json();
+          if (!response.ok) throw new Error(data.error || 'The assistant could not respond.');
+          setMessages(current => [...current, { from: 'bot', text: data.answer }]);
+        } catch (error) {
+          setMessages(current => [...current, { from: 'bot', text: `Sorry, I could not reach Sortwise right now. ${error.message}` }]);
+        } finally {
+          setLoading(false);
+        }
       }
-      return <div className="fixed bottom-5 right-5 z-20 w-[min(365px,calc(100vw-2.5rem))]">{open && <div className="mb-3 border border-[#dfe5d8] bg-paper shadow-[0_18px_45px_rgba(23,49,43,.18)]"><div className="flex items-center justify-between bg-forest px-4 py-3 text-paper"><strong className="font-display text-lg font-normal">Ask Sortwise</strong><button onClick={() => setOpen(false)} aria-label="Close chat" className="text-xl leading-none text-lime">×</button></div><div className="max-h-64 space-y-3 overflow-y-auto p-4 text-sm">{messages.map((message, index) => <p key={index} className={message.from === 'user' ? 'ml-8 bg-[#edf3e5] p-3 text-ink' : 'mr-4 bg-[#f8e9df] p-3 text-[#765449]'}>{message.text}</p>)}</div><form onSubmit={event => { event.preventDefault(); ask(); }} className="flex gap-2 border-t border-[#dfe5d8] p-3"><input value={question} onChange={event => setQuestion(event.target.value)} placeholder="Ask a recycling question..." aria-label="Ask a recycling question" className="min-w-0 flex-1 bg-[#f7f5ef] px-3 py-2 text-sm outline-none" /><button className="bg-forest px-3 py-2 text-xs font-bold text-paper">Send</button></form></div>}<button onClick={() => setOpen(value => !value)} className="ml-auto block bg-forest px-4 py-3 text-xs font-bold text-paper shadow-lg hover:bg-[#124735]">{open ? 'Close guide' : 'Ask Sortwise ✦'}</button></div>;
+      return <div className="fixed bottom-5 right-5 z-20 w-[min(365px,calc(100vw-2.5rem))]">{open && <div className="mb-3 border border-[#dfe5d8] bg-paper shadow-[0_18px_45px_rgba(23,49,43,.18)]"><div className="flex items-center justify-between bg-forest px-4 py-3 text-paper"><strong className="font-display text-lg font-normal">Ask Sortwise</strong><button onClick={() => setOpen(false)} aria-label="Close chat" className="text-xl leading-none text-lime">×</button></div><div className="max-h-64 space-y-3 overflow-y-auto p-4 text-sm">{messages.map((message, index) => <p key={index} className={message.from === 'user' ? 'ml-8 bg-[#edf3e5] p-3 text-ink' : 'mr-4 bg-[#f8e9df] p-3 text-[#765449]'}>{message.text}</p>)}{loading && <p className="mr-4 bg-[#f8e9df] p-3 text-[#765449]">Thinking...</p>}</div><form onSubmit={event => { event.preventDefault(); ask(); }} className="flex gap-2 border-t border-[#dfe5d8] p-3"><input value={question} onChange={event => setQuestion(event.target.value)} disabled={loading} placeholder="Ask a recycling question..." aria-label="Ask a recycling question" className="min-w-0 flex-1 bg-[#f7f5ef] px-3 py-2 text-sm outline-none" /><button disabled={loading} className="bg-forest px-3 py-2 text-xs font-bold text-paper disabled:opacity-50">Send</button></form></div>}<button onClick={() => setOpen(value => !value)} className="ml-auto block bg-forest px-4 py-3 text-xs font-bold text-paper shadow-lg hover:bg-[#124735]">{open ? 'Close guide' : 'Ask Sortwise ✦'}</button></div>;
     }
 
     function ScannerTools() {
@@ -122,6 +163,7 @@
       }
       function reset() { setItems(activityItems); setSelected(null); setScore(0); setStreak(0); setHelp(false); setMessage('Choose an item, then drag it to the place it belongs.'); }
       const ask = selected ? `Ask Sortwise: ${selected.hint}` : 'Select an item and I can help you sort it.';
+      return <div className="mx-auto max-w-6xl px-6 py-7 md:px-12"><Nav /><div className="mb-10 flex flex-wrap items-end justify-between gap-5"><div><p className="text-[11px] font-bold uppercase tracking-[.15em] text-forest">Sorting station / 02</p><h1 className="my-3 font-display text-6xl font-normal leading-none tracking-[-.05em] md:text-7xl">Sort it out.</h1><p className="max-w-xl text-sm leading-relaxed text-muted">Drag each everyday item into the right stream. Small decisions add up.</p></div><div className="flex gap-2 text-center"><div className="bg-lime px-5 py-3"><b className="block font-display text-3xl font-normal">{score}</b><span className="text-[10px] font-bold uppercase tracking-wider">Score</span></div><div className="bg-paper px-5 py-3"><b className="block font-display text-3xl font-normal">{streak}</b><span className="text-[10px] font-bold uppercase tracking-wider">Streak</span></div></div></div><div className="grid gap-8 md:grid-cols-[.9fr_1.1fr]"><section><div className="mb-3 flex items-center justify-between"><h2 className="font-display text-3xl font-normal">Items to sort</h2><button onClick={reset} className="text-[10px] font-bold uppercase tracking-wider text-forest hover:underline">Reset activity</button></div><div className="grid grid-cols-2 gap-3">{items.map(item => <button key={item.id} draggable onDragStart={() => choose(item)} onClick={() => choose(item)} className={`min-h-36 border bg-paper p-4 text-left transition hover:-translate-y-1 hover:border-forest ${selected?.id === item.id ? 'border-forest ring-2 ring-lime' : 'border-[#dfe5d8]'}`}><span className="text-5xl" role="img" aria-label={item.name}>{item.icon}</span><strong className="mt-3 block font-display text-xl font-normal">{item.name}</strong><span className="mt-1 block text-xs text-muted">Drag me</span></button>)}</div>{items.length === 0 && <div className="bg-lime p-6"><p className="font-display text-3xl">Perfect round.</p><p className="mt-2 text-sm text-forest">You sorted every item. Reset to play again.</p></div>}</section><section><h2 className="mb-3 font-display text-3xl font-normal">Where does it go?</h2><div className="space-y-3">{activityBins.map(bin => <button key={bin.type} onClick={() => sort(bin.type)} onDragOver={event => event.preventDefault()} onDrop={() => sort(bin.type)} className={`flex min-h-28 w-full items-center gap-5 border border-transparent p-5 text-left transition hover:-translate-y-1 hover:border-forest ${bin.color}`}><span className="grid h-14 w-14 shrink-0 place-items-center rounded-full bg-paper text-3xl">{bin.icon}</span><span><strong className="block font-display text-2xl font-normal">{bin.label}</strong></span><span className="ml-auto text-xl text-forest">→</span></button>)}</div><div className="mt-5 flex items-start gap-3 border-l-4 border-forest bg-paper p-4 text-sm leading-relaxed"><span className="text-xl">✦</span><div><p>{message}</p><button onClick={() => setHelp(value => !value)} className="mt-2 font-bold text-forest hover:underline">{help ? 'Hide help' : 'Ask Sortwise for help'}</button>{help && <p className="mt-2 border-t border-[#dfe5d8] pt-2 text-muted">{ask}</p>}</div></div></section></div></div>;
       return <div className="mx-auto max-w-6xl px-6 py-7 md:px-12"><Nav /><div className="mb-10 flex flex-wrap items-end justify-between gap-5"><div><p className="text-[11px] font-bold uppercase tracking-[.15em] text-forest">Sorting station / 02</p><h1 className="my-3 font-display text-6xl font-normal leading-none tracking-[-.05em] md:text-7xl">Sort it out.</h1><p className="max-w-xl text-sm leading-relaxed text-muted">Drag each everyday item into the right stream. Small decisions add up.</p></div><div className="flex gap-2 text-center"><div className="bg-lime px-5 py-3"><b className="block font-display text-3xl font-normal">{score}</b><span className="text-[10px] font-bold uppercase tracking-wider">Score</span></div><div className="bg-paper px-5 py-3"><b className="block font-display text-3xl font-normal">{streak}</b><span className="text-[10px] font-bold uppercase tracking-wider">Streak</span></div></div></div><div className="grid gap-8 md:grid-cols-[.9fr_1.1fr]"><section><div className="mb-3 flex items-center justify-between"><h2 className="font-display text-3xl font-normal">Items to sort</h2><button onClick={reset} className="text-[10px] font-bold uppercase tracking-wider text-forest hover:underline">Reset activity</button></div><div className="grid grid-cols-2 gap-3">{items.map(item => <button key={item.id} draggable onDragStart={() => choose(item)} onClick={() => choose(item)} className={`min-h-36 border bg-paper p-4 text-left transition hover:-translate-y-1 hover:border-forest ${selected?.id === item.id ? 'border-forest ring-2 ring-lime' : 'border-[#dfe5d8]'}`}><span className="text-5xl" role="img" aria-label={item.name}>{item.icon}</span><strong className="mt-3 block font-display text-xl font-normal">{item.name}</strong><span className="mt-1 block text-xs text-muted">Drag me</span></button>)}</div>{items.length === 0 && <div className="bg-lime p-6"><p className="font-display text-3xl">Perfect round.</p><p className="mt-2 text-sm text-forest">You sorted every item. Reset to play again.</p></div>}</section><section><h2 className="mb-3 font-display text-3xl font-normal">Where does it go?</h2><div className="space-y-3">{activityBins.map(bin => <button key={bin.type} onClick={() => sort(bin.type)} onDragOver={event => event.preventDefault()} onDrop={() => sort(bin.type)} className={`flex min-h-28 w-full items-center gap-5 border border-transparent p-5 text-left transition hover:-translate-y-1 hover:border-forest ${bin.color}`}><span className="grid h-14 w-14 shrink-0 place-items-center rounded-full bg-paper text-3xl">{bin.icon}</span><span><strong className="block font-display text-2xl font-normal">{bin.label}</strong><span className="text-sm text-muted">{bin.detail}</span></span><span className="ml-auto text-xl text-forest">→</span></button>)}</div><div className="mt-5 flex items-start gap-3 border-l-4 border-forest bg-paper p-4 text-sm leading-relaxed"><span className="text-xl">✦</span><div><p>{message}</p><button onClick={() => setHelp(value => !value)} className="mt-2 font-bold text-forest hover:underline">{help ? 'Hide help' : 'Ask Sortwise for help'}</button>{help && <p className="mt-2 border-t border-[#dfe5d8] pt-2 text-muted">{ask}</p>}</div></div></section></div></div>;
     }
 
@@ -131,9 +173,9 @@
       { number: 3, title: 'Tricky items', items: [{ id: 'level3-box', name: 'Pizza box', type: 'recycling', icon: '📦' }, { id: 'level3-bag', name: 'Plastic bag', type: 'special', icon: '🛍️' }, { id: 'level3-jar', name: 'Glass jar', type: 'recycling', icon: '🫙' }, { id: 'level3-paint', name: 'Paint can', type: 'special', icon: '🎨' }] }
     ];
     const trashBins = [
-      { type: 'recycling', label: 'Recycling', detail: 'paper, plastic, metal, glass', color: 'bg-[#cce5d3]', body: 'bg-[#3f8c69]', lid: 'bg-[#2d6e51]', icon: '♻' },
-      { type: 'compost', label: 'Compost', detail: 'food and yard scraps', color: 'bg-[#f2dfb7]', body: 'bg-[#b87845]', lid: 'bg-[#8f5935]', icon: '✿' },
-      { type: 'special', label: 'Special drop-off', detail: 'batteries, bags, electronics', color: 'bg-[#f0d3c5]', body: 'bg-[#c96d58]', lid: 'bg-[#994a3e]', icon: '⚠' }
+      { type: 'recycling', label: 'Recycling', detail: ' ', color: 'bg-[#cce5d3]', body: 'bg-[#3f8c69]', lid: 'bg-[#2d6e51]', icon: '♻' },
+      { type: 'compost', label: 'Compost', detail: ' ', color: 'bg-[#f2dfb7]', body: 'bg-[#b87845]', lid: 'bg-[#8f5935]', icon: '✿' },
+      { type: 'special', label: 'Special drop-off', detail: ' ', color: 'bg-[#f0d3c5]', body: 'bg-[#c96d58]', lid: 'bg-[#994a3e]', icon: '⚠' }
     ];
     function ActivityLevels() {
       const [level, setLevel] = useState(0);
